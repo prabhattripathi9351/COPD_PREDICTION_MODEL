@@ -4,15 +4,17 @@ import joblib
 import numpy as np
 import os
 
-app = Flask(__name__, 
-            static_folder='static',
-            template_folder='templates')
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+app = Flask(__name__,
+            static_folder=BASE_DIR,
+            static_url_path='')
 CORS(app)
 
 # ==================== MODEL LOADING ====================
 model = None
 try:
-    model_path = 'copd_risk_model.pkl'
+    model_path = os.path.join(BASE_DIR, 'copd_risk_model.pkl')
     if os.path.exists(model_path):
         model_data = joblib.load(model_path)
         
@@ -31,19 +33,22 @@ except Exception as e:
 # ==================== ROUTES ====================
 @app.route('/')
 def home():
-    return render_template('prediction.html')
+    return send_from_directory(BASE_DIR, 'index.html')
+
+@app.route('/health')
+def health():
+    return jsonify({'status': 'ok', 'model_loaded': model is not None}), 200
 
 @app.route('/<page>')
 def render_page(page):
-    """Dynamic page rendering"""
-    if page.endswith('.html'):
-        return render_template(page)
-    return render_template(f'{page}.html')
-
-# Static files
-@app.route('/static/<path:filename>')
-def serve_static(filename):
-    return send_from_directory('static', filename)
+    """Serve root-level HTML files or pages/<page>.html"""
+    if os.path.exists(os.path.join(BASE_DIR, page)):
+        return send_from_directory(BASE_DIR, page)
+    page_html = page if page.endswith('.html') else f'{page}.html'
+    pages_dir = os.path.join(BASE_DIR, 'pages')
+    if os.path.exists(os.path.join(pages_dir, page_html)):
+        return send_from_directory(pages_dir, page_html)
+    return jsonify({'error': 'Page not found'}), 404
 
 # ==================== PREDICTION API ====================
 @app.route('/predict', methods=['POST'])
@@ -123,4 +128,6 @@ def calculate_dummy_risk(features):
     return min(risk_score, 98)
 
 if __name__ == '__main__':
-    app.run(debug=True, host='0.0.0.0', port=5000)
+    port = int(os.environ.get('PORT', 5000))
+    debug = os.environ.get('FLASK_DEBUG', 'false').lower() == 'true'
+    app.run(debug=debug, host='0.0.0.0', port=port)

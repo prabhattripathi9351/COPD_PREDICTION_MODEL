@@ -395,43 +395,53 @@
     <script>
         // 🔥 Firebase configuration
         const firebaseConfig = {
-            apiKey: "AIzaSyAKID2GWHPY0zJONKuAd3ixAmXw4rc-jXY",
-            authDomain: "copd-care.firebaseapp.com",
-            projectId: "copd-care",
-            storageBucket: "copd-care.firebasestorage.app",
-            messagingSenderId: "761280732177",
-            appId: "1:761280732177:web:815ec4e7968f7969fb65b0",
-            measurementId: "G-2VHWQ3FKTR"
+            apiKey: "AIzaSyCK43a0Wj0utr4PD6NAUkkDzYnwsfUkIxU",
+            authDomain: "copd-auth-prabhat.firebaseapp.com",
+            projectId: "copd-auth-prabhat",
+            storageBucket: "copd-auth-prabhat.firebasestorage.app",
+            messagingSenderId: "917223304237",
+            appId: "1:917223304237:web:eded4d4523b247d2259ca4",
+            measurementId: "G-GEBVGW5E27"
         };
 
         firebase.initializeApp(firebaseConfig);
         const auth = firebase.auth();
         const db = firebase.firestore();
 
+        // Helper to apply user info to UI and localStorage
+        function applyUserProfile(firstName, lastName, email, uid) {
+            const safeFirst = firstName || (email ? email.split('@')[0] : 'User');
+            const safeLast = lastName || '';
+            const fullName = (safeFirst + ' ' + safeLast).trim();
+            document.getElementById('userName').innerText = fullName || email || 'User';
+            document.getElementById('welcomeName').innerText = safeFirst;
+            document.getElementById('chatName').innerText = safeFirst;
+            const initials = (safeFirst.charAt(0) + (safeLast.charAt(0) || '')).toUpperCase();
+            document.getElementById('userInitials').innerText = initials || 'U';
+            localStorage.setItem('firebaseLoggedIn', 'true');
+            localStorage.setItem('user', JSON.stringify({
+                firstName: safeFirst,
+                lastName: safeLast,
+                email: email || '',
+                uid: uid || '',
+                isLoggedIn: true
+            }));
+        }
+
         // Check authentication state
         auth.onAuthStateChanged((user) => {
             if (user) {
+                const nameParts = (user.displayName || '').trim().split(' ');
+                const fallbackFirst = nameParts[0] || (user.email ? user.email.split('@')[0] : 'User');
+                const fallbackLast = nameParts.slice(1).join(' ') || '';
+                applyUserProfile(fallbackFirst, fallbackLast, user.email, user.uid);
+
                 // User is logged in, fetch data from Firestore
                 db.collection('users').doc(user.uid).get()
                     .then((doc) => {
                         if (doc.exists) {
                             const data = doc.data();
-                            const firstName = data.firstName || '';
-                            const lastName = data.lastName || '';
-                            const fullName = firstName + ' ' + lastName;
-                            document.getElementById('userName').innerText = fullName || user.email;
-                            document.getElementById('welcomeName').innerText = firstName || 'User';
-                            document.getElementById('chatName').innerText = firstName || 'there';
-                            
-                            // Set initials for avatar
-                            const initials = (firstName.charAt(0) + (lastName.charAt(0) || '')).toUpperCase();
-                            document.getElementById('userInitials').innerText = initials || 'U';
-                        } else {
-                            // If no Firestore record, use email
-                            document.getElementById('userName').innerText = user.email;
-                            document.getElementById('welcomeName').innerText = user.email.split('@')[0];
-                            document.getElementById('chatName').innerText = user.email.split('@')[0];
-                            document.getElementById('userInitials').innerText = user.email.charAt(0).toUpperCase();
+                            applyUserProfile(data.firstName || fallbackFirst, data.lastName || fallbackLast, user.email, user.uid);
                         }
                     })
                     .catch((error) => {
@@ -439,12 +449,16 @@
                     });
             } else {
                 // No user logged in, redirect to login
+                localStorage.removeItem('firebaseLoggedIn');
+                localStorage.removeItem('user');
                 window.location.href = 'login.html';
             }
         });
 
         // Logout function
         function logout() {
+            localStorage.removeItem('firebaseLoggedIn');
+            localStorage.removeItem('user');
             auth.signOut().then(() => {
                 window.location.href = '../index.html';
             }).catch((error) => {
